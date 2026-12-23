@@ -34,7 +34,7 @@ public sealed class AnomalyCell : MonoBehaviour
     {
         _health = GetComponent<Health>();
         _hurtbox = GetComponent<BoxCollider>();
-        _hurtbox.isTrigger = true;
+        //_hurtbox.isTrigger = true;
         _hurtbox.center = Vector3.up * 0.6f;
         _hurtbox.size = new Vector3(0.9f, 1.2f, 0.9f);
     }
@@ -69,14 +69,17 @@ public sealed class AnomalyCell : MonoBehaviour
         switch (State)
         {
             case AnomalyState.Infected:
+                _hurtbox.isTrigger = false;
                 Enter(AnomalyState.Critical, _criticalHealth, _criticalDuration);
                 return false;
 
             case AnomalyState.Critical:
+                _hurtbox.isTrigger = false;
                 Enter(AnomalyState.Spawning, _spawningHealth, _spawnInterval);
                 return true;
 
             case AnomalyState.Spawning:
+                _hurtbox.isTrigger = true;
                 _remainingTime = _duration;
                 _view.Tick(State, _remainingTime, _duration, deltaTime);
                 return true;

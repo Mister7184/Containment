@@ -4,6 +4,10 @@ using UnityEngine;
 public sealed class CharacterAnimator : MonoBehaviour
 {
     private const string SpeedParameter = "Speed";
+    private static readonly int MoveXHash = Animator.StringToHash("MoveX");
+    private static readonly int MoveZHash = Animator.StringToHash("MoveZ");
+    private static readonly int GaitRateHash = Animator.StringToHash("GaitRate");
+
     private const string AttackParameter = "Attack";
     private const string HitParameter = "Hit";
 
@@ -35,6 +39,8 @@ public sealed class CharacterAnimator : MonoBehaviour
     [Header("Movement")]
     [SerializeField, Min(0f)] private float _blendTime = 0.08f;
 
+    [SerializeField] private bool _directional;
+
     private CharacterAttack _attack;
     private CharacterState _state;
 
@@ -61,6 +67,12 @@ public sealed class CharacterAnimator : MonoBehaviour
         _animator.ResetTrigger(HitHash);
 
         _animator.SetFloat(SpeedHash, 0f);
+        if (_directional)
+        {
+            _animator.SetFloat(MoveXHash, 0f);
+            _animator.SetFloat(MoveZHash, 0f);
+            _animator.SetFloat(GaitRateHash, 1f);
+        }
         _animator.SetFloat(AttackRateHash, 1f);
         _animator.SetFloat(HitRateHash, 1f);
     }
@@ -73,20 +85,32 @@ public sealed class CharacterAnimator : MonoBehaviour
 
     public void SetMovement(Vector3 velocity, float maxSpeed)
     {
+        if (!IsReady)
+            return;
+
+        _animator.applyRootMotion = false;
+
         velocity.y = 0f;
+        Vector3 relative = maxSpeed > 0f ? velocity / maxSpeed : Vector3.zero;
+        float speed = relative.magnitude;
+        SetBlended(SpeedHash, Mathf.Clamp01(speed));
 
-        float speed = maxSpeed > 0f
-            ? Mathf.Clamp01(velocity.magnitude / maxSpeed)
-            : 0f;
+        if (!_directional)
+            return;
 
-        if (IsReady)
-        {
-            _animator.SetFloat(
-                SpeedHash,
-                speed,
-                _blendTime,
-                Time.deltaTime);
-        }
+        // Игрок передаёт скорость в локальных координатах узла Visual.
+        Vector3 direction = Vector3.ClampMagnitude(relative, 1f);
+        SetBlended(MoveXHash, direction.x);
+        SetBlended(MoveZHash, direction.z);
+        SetBlended(GaitRateHash, Mathf.Clamp(speed, 1f, 1.6f));
+    }
+
+    private void SetBlended(int id, float value)
+    {
+        if (_blendTime <= 0f)
+            _animator.SetFloat(id, value);
+        else
+            _animator.SetFloat(id, value, _blendTime, Time.deltaTime);
     }
 
     private void PlayAttack(float duration)
@@ -116,6 +140,8 @@ public sealed class CharacterAnimator : MonoBehaviour
         AnimationClip clip,
         float duration)
     {
+        _animator.applyRootMotion = true;
+
         float rate = clip != null && duration > 0f
             ? clip.length / duration
             : 1f;

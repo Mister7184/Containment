@@ -12,6 +12,7 @@ public sealed class CharacterAttack : MonoBehaviour
     [SerializeField, Min(0.05f)] private float _cooldown = 0.65f;
 
     private CharacterState _state;
+    private Vector3 _direction;
     private float _startedAt;
     private float _readyAt;
 
@@ -20,7 +21,9 @@ public sealed class CharacterAttack : MonoBehaviour
 
     public bool Pending { get; private set; }
     public float Radius => _radius;
-    public Vector3 Center => transform.position + transform.forward * _forwardOffset;
+    public float ImpactPoint => _impactPoint;
+    public float Progress => Mathf.Clamp01((Time.time - _startedAt) / _attackDuration);
+    public Vector3 Center => transform.position + _direction * _forwardOffset;
     public bool IsAttacking => Pending || Time.time < _startedAt + _attackDuration;
     public bool CanAttack => _state.CanAct && !IsAttacking && Time.time >= _readyAt;
 
@@ -29,6 +32,7 @@ public sealed class CharacterAttack : MonoBehaviour
     private void OnEnable()
     {
         Cancel();
+        _direction = transform.forward;
         _readyAt = 0f;
         _state.Interrupted += Cancel;
     }
@@ -37,6 +41,13 @@ public sealed class CharacterAttack : MonoBehaviour
     {
         _state.Interrupted -= Cancel;
         Cancel();
+    }
+
+    public void SetDirection(Vector3 direction)
+    {
+        direction.y = 0f;
+        if (direction.sqrMagnitude > 0.0001f)
+            _direction = direction.normalized;
     }
 
     public bool TryStartAttack()

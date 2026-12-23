@@ -1,50 +1,46 @@
 ﻿using UnityEngine;
 
 [DefaultExecutionOrder(-75)]
-[RequireComponent(
-    typeof(PlayerInputReader),
-    typeof(CharacterController),
-    typeof(CharacterState))]
+[RequireComponent(typeof(PlayerInputReader), typeof(CharacterState), typeof(CharacterAttack))]
 public sealed class PlayerAim : MonoBehaviour
 {
     [SerializeField] private ArenaCamera _camera;
+    [SerializeField] private Transform _visual;
+    [SerializeField] private bool _lockDuringAttack = true;
 
     private PlayerInputReader _input;
-    private CharacterController _controller;
     private CharacterState _state;
+    private CharacterAttack _attack;
 
     private void Awake()
     {
         _input = GetComponent<PlayerInputReader>();
-        _controller = GetComponent<CharacterController>();
         _state = GetComponent<CharacterState>();
+        _attack = GetComponent<CharacterAttack>();
     }
 
-    private void LateUpdate()
+    public Vector3 ToLocalVelocity(Vector3 worldVelocity) =>
+        _visual.InverseTransformDirection(worldVelocity);
+
+    private void Update()
     {
         if (!_state.IsAlive || !_input.isActiveAndEnabled)
             return;
 
-        Ray ray = _camera.PanAndGetRay(_input.Pointer);
-
-        Vector3 feet = transform.position;
-
-        feet.y = _controller.bounds.min.y;
-
-        Plane floor = new Plane(Vector3.up, feet);
-
-        if (!floor.Raycast(ray, out float distance))
+        Ray ray = _camera.PanAndGetRay(_input.Pointer, transform.position, _input.Scroll);
+        if (!_state.CanAct || (_lockDuringAttack && _attack.IsAttacking))
             return;
 
-        Vector3 direction = ray.GetPoint(distance) - feet;
-
-        direction.y = 0f;
-
-        if (direction.sqrMagnitude > 0.0001f)
+        Plane floor = new Plane(Vector3.up, new Vector3(0f, _camera.FloorY, 0f));
+        if (floor.Raycast(ray, out float distance))
         {
-            transform.rotation = Quaternion.LookRotation(
-                direction,
-                Vector3.up);
+            Vector3 direction = ray.GetPoint(distance) - transform.position;
+            direction.y = 0f;
+            // У указателя прямо под ногами сохраняем последний курс.
+            if (direction.sqrMagnitude > 0.01f)
+                _visual.rotation = Quaternion.LookRotation(direction, Vector3.up);
         }
+
+        _attack.SetDirection(_visual.forward);
     }
 }
