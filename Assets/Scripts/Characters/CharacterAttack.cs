@@ -7,30 +7,39 @@ public sealed class CharacterAttack : MonoBehaviour
     [SerializeField, Min(1)] private int _damage = 1;
     [SerializeField, Min(0.1f)] private float _radius = 1.35f;
     [SerializeField, Min(0f)] private float _forwardOffset;
+    [Header("Enemy attack / first player swing")]
     [SerializeField, Min(0.05f)] private float _attackDuration = 0.5f;
     [SerializeField, Range(0f, 1f)] private float _impactPoint = 0.36f;
-    [SerializeField, Min(0.05f)] private float _cooldown = 0.65f;
+    [SerializeField, Min(0f)] private float _cooldown = 0.65f;
 
     private CharacterState _state;
     private Vector3 _direction;
     private float _startedAt;
+    private float _duration;
     private float _readyAt;
 
     public event Action<float> Started;
     public event Action<Vector3> Impacted;
 
+    public int Damage => _damage;
+    public int Step { get; private set; } // 0 — одиночный удар врага, 1–3 — герой.
     public bool Pending { get; private set; }
     public float Radius => _radius;
-    public float ImpactPoint => _impactPoint;
-    public float Progress => Mathf.Clamp01((Time.time - _startedAt) / _attackDuration);
+    public float ImpactPoint { get; private set; }
+    public float EndsAt => _startedAt + _duration;
+    public float Progress => Mathf.Clamp01((Time.time - _startedAt) / _duration);
     public Vector3 Center => transform.position + _direction * _forwardOffset;
-    public bool IsAttacking => Pending || Time.time < _startedAt + _attackDuration;
-    public bool CanAttack => _state.CanAct && !IsAttacking && Time.time >= _readyAt;
+    public bool IsAttacking => Pending || Time.time < EndsAt;
+    public bool CanAttack => isActiveAndEnabled && _state.CanAct &&
+                             !IsAttacking && Time.time >= _readyAt;
 
     private void Awake() => _state = GetComponent<CharacterState>();
 
     private void OnEnable()
     {
+        _duration = Mathf.Max(0.05f, _attackDuration);
+        ImpactPoint = _impactPoint;
+        Step = 0;
         Cancel();
         _direction = transform.forward;
         _readyAt = 0f;
@@ -50,24 +59,48 @@ public sealed class CharacterAttack : MonoBehaviour
             _direction = direction.normalized;
     }
 
-    public bool TryStartAttack()
+    // Враг сохраняет прежний интервал между началами атак.
+    public bool TryStartAttack() => StartSwing(0, _attackDuration, _impactPoint);
+
+    public bool TryStartFirst() => StartSwing(1, _attackDuration, _impactPoint);
+
+    public bool TryStartNext(int step, float duration, float contact)
+    {
+        if (step < 2 || step > 3 || step != Step + 1)
+            return false;
+
+        return StartSwing(step, duration, contact);
+    }
+
+    private bool StartSwing(int step, float duration, float contact)
     {
         if (!CanAttack)
             return false;
 
+        Step = step;
         _startedAt = Time.time;
-        _readyAt = _startedAt + _cooldown;
+        _duration = Mathf.Max(0.05f, duration);
+        ImpactPoint = Mathf.Clamp01(contact);
+        if (Step == 0)
+            _readyAt = _startedAt + _cooldown;
+
         Pending = true;
-        Started?.Invoke(_attackDuration);
+        Started?.Invoke(_duration);
         return true;
     }
 
-    // Вызывает только владелец атаки, один раз за LateUpdate.
+    public void EndSeries(float endedAt)
+    {
+        Cancel();
+        Step = 0;
+        _readyAt = Mathf.Max(_readyAt, endedAt + _cooldown);
+    }
+
     public bool TryConsumeImpact(out Strike strike)
     {
         strike = default;
         if (!Pending || !_state.CanAct ||
-            Time.time < _startedAt + _attackDuration * _impactPoint)
+            Time.time < _startedAt + _duration * ImpactPoint)
             return false;
 
         Pending = false;
@@ -80,11 +113,9 @@ public sealed class CharacterAttack : MonoBehaviour
     {
         Pending = false;
         _startedAt = float.NegativeInfinity;
-        // Прерванный удар сохраняет перезарядку.
     }
 }
 
-// Данные одного контакта фиксируются до обхода целей.
 public readonly struct Strike
 {
     public Vector3 Center { get; }

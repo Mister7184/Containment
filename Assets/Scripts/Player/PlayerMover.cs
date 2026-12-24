@@ -2,13 +2,18 @@
 
 [RequireComponent(typeof(Rigidbody), typeof(CapsuleCollider), typeof(PlayerInputReader))]
 [RequireComponent(typeof(CharacterAnimator), typeof(CharacterAttack), typeof(CharacterState))]
-[RequireComponent(typeof(PlayerAim))]
+[RequireComponent(typeof(PlayerAim), typeof(PlayerMobility))]
 public sealed class PlayerMover : MonoBehaviour
 {
     [SerializeField, Min(0.1f)] private float _speed = 7f;
     [SerializeField, Min(1f)] private float _sprintMultiplier = 1.4f;
     [SerializeField, Range(0f, 1f)] private float _attackMovementMultiplier = 0.55f;
 
+    [SerializeField, Min(1f)] private float _acceleration = 62f;
+    [SerializeField, Min(0.1f)] private float _separationLimit = 2f;
+
+    private PlayerMobility _mobility;
+    private bool _lastStepWasSpecial;
     private Rigidbody _body;
     private PlayerInputReader _input;
     private PlayerAim _aim;
@@ -18,7 +23,9 @@ public sealed class PlayerMover : MonoBehaviour
 
     private void Awake()
     {
+        _mobility = GetComponent<PlayerMobility>();
         _body = GetComponent<Rigidbody>();
+        _body.maxDepenetrationVelocity = _separationLimit;
         _input = GetComponent<PlayerInputReader>();
         _aim = GetComponent<PlayerAim>();
         _animator = GetComponent<CharacterAnimator>();
@@ -32,6 +39,15 @@ public sealed class PlayerMover : MonoBehaviour
 
     private void FixedUpdate()
     {
+        Vector3 actual = _body.velocity;
+        actual.y = 0f;
+        if (_mobility.TryStep(out Vector3 special))
+        {
+            _lastStepWasSpecial = true;
+            _body.AddForce(special - actual, ForceMode.VelocityChange);
+            return;
+        }
+
         float speed = _speed;
         if (_input.SprintHeld)
             speed *= _sprintMultiplier;
@@ -39,14 +55,16 @@ public sealed class PlayerMover : MonoBehaviour
             speed *= _attackMovementMultiplier;
 
         Vector3 desired = _state.CanAct ? _input.Direction * speed : Vector3.zero;
-        Vector3 change = desired - _body.velocity;
-        change.y = 0f;
-        _body.AddForce(change, ForceMode.VelocityChange);
+        Vector3 start = _lastStepWasSpecial ? Vector3.zero : actual;
+        _lastStepWasSpecial = false;
+        Vector3 next = Vector3.MoveTowards(start, desired, _acceleration * Time.fixedDeltaTime);
+        _body.AddForce(next - actual, ForceMode.VelocityChange);
     }
 
     private void Update()
     {
-        Vector3 velocity = _state.CanAct ? _body.velocity : Vector3.zero;
+        Vector3 velocity = _state.CanAct && !_mobility.IsActive && !_lastStepWasSpecial
+            ? _body.velocity : Vector3.zero;
         _animator.SetMovement(_aim.ToLocalVelocity(velocity), _speed);
     }
 }

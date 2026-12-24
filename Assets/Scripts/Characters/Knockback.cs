@@ -1,48 +1,38 @@
 ﻿using UnityEngine;
 
-[RequireComponent(typeof(Rigidbody), typeof(Health))]
+// Запрос импульса. Менять скорость физического тела будет только EnemyMover.
+[RequireComponent(typeof(Rigidbody))]
 public sealed class Knockback : MonoBehaviour
 {
     [SerializeField, Min(0f)] private float _knockbackSpeed = 4f;
     [SerializeField, Min(0f)] private float _knockbackDuration = 0.14f;
 
-    private Rigidbody _body;
-    private Health _health;
-    private float _until;
+    private Vector3 _velocity;
+    private float _remaining;
 
-    public bool IsActive => Time.time < _until;
+    public bool IsActive => _remaining > 0f;
 
-    private void Awake()
+    public void Push(Vector3 direction, float factor)
     {
-        _body = GetComponent<Rigidbody>();
-        _health = GetComponent<Health>();
+        direction.y = 0f;
+        if (factor <= 0f || direction.sqrMagnitude < 0.0001f ||
+            _knockbackSpeed <= 0f || _knockbackDuration <= 0f)
+            return;
+
+        _velocity = direction.normalized * (_knockbackSpeed * factor);
+        _remaining = _knockbackDuration;
     }
 
-    private void OnEnable()
+    public Vector3 TakeStep(float dt)
     {
-        _until = 0f;
-        _health.Damaged += Push;
+        float fraction = Mathf.Clamp01(_remaining / dt);
+        _remaining = _remaining <= dt + 0.000001f ? 0f : _remaining - dt;
+        return _velocity * fraction;
     }
 
     private void OnDisable()
     {
-        _health.Damaged -= Push;
-        _until = 0f;
-    }
-
-    private void Push(Vector3 source)
-    {
-        if (_knockbackSpeed <= 0f)
-            return;
-
-        Vector3 direction = _body.position - source;
-        direction.y = 0f;
-        if (direction.sqrMagnitude < 0.0001f)
-            return;
-
-        Vector3 delta = direction.normalized * _knockbackSpeed - _body.velocity;
-        delta.y = 0f;
-        _body.AddForce(delta, ForceMode.VelocityChange);
-        _until = Time.time + _knockbackDuration;
+        _velocity = Vector3.zero;
+        _remaining = 0f;
     }
 }

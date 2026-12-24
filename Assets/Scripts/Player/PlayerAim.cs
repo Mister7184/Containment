@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 
 [DefaultExecutionOrder(-75)]
+[RequireComponent(typeof(PlayerMobility))]
 [RequireComponent(typeof(PlayerInputReader), typeof(CharacterState), typeof(CharacterAttack))]
 public sealed class PlayerAim : MonoBehaviour
 {
@@ -12,11 +13,24 @@ public sealed class PlayerAim : MonoBehaviour
     private CharacterState _state;
     private CharacterAttack _attack;
 
+    private PlayerMobility _mobility;
+    public Vector3 Forward => _visual.forward;
+
     private void Awake()
     {
+        _mobility = GetComponent<PlayerMobility>();
         _input = GetComponent<PlayerInputReader>();
         _state = GetComponent<CharacterState>();
         _attack = GetComponent<CharacterAttack>();
+    }
+
+    private void OnEnable() => _mobility.Started += FaceMotion;
+    private void OnDisable() => _mobility.Started -= FaceMotion;
+
+    private void FaceMotion(bool dash, float duration)
+    {
+        _visual.rotation = Quaternion.LookRotation(_mobility.Direction, Vector3.up);
+        _attack.SetDirection(_visual.forward);
     }
 
     public Vector3 ToLocalVelocity(Vector3 worldVelocity) =>
@@ -28,7 +42,7 @@ public sealed class PlayerAim : MonoBehaviour
             return;
 
         Ray ray = _camera.PanAndGetRay(_input.Pointer, transform.position, _input.Scroll);
-        if (!_state.CanAct || (_lockDuringAttack && _attack.IsAttacking))
+        if (!_state.CanAct || _mobility.IsActive || (_lockDuringAttack && _attack.IsAttacking))
             return;
 
         Plane floor = new Plane(Vector3.up, new Vector3(0f, _camera.FloorY, 0f));

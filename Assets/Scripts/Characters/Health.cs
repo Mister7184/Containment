@@ -7,6 +7,8 @@ public class Health : MonoBehaviour, IDamageable
     private float _invulnerabilityDuration;
 
     private float _invulnerableUntil;
+    private float _dodgeFrom;
+    private float _dodgeUntil;
 
     public event Action<Vector3> Damaged;
     public event Action Died;
@@ -26,16 +28,26 @@ public class Health : MonoBehaviour, IDamageable
         Current = Max;
 
         _invulnerableUntil = float.NegativeInfinity;
+        EndDodge();
 
         Changed?.Invoke(Current, Max);
     }
+
+    public void BeginDodge(float delay, float duration)
+    {
+        _dodgeFrom = Time.time + Mathf.Max(0f, delay);
+        _dodgeUntil = _dodgeFrom + Mathf.Max(0f, duration);
+    }
+
+    public void EndDodge() => _dodgeUntil = float.NegativeInfinity;
 
     public bool TryTakeDamage(int damage, Vector3 sourcePosition)
     {
         if (IsAlive == false || damage <= 0)
             return false;
 
-        if (Time.time < _invulnerableUntil)
+        if (Time.time < _invulnerableUntil ||
+            (Time.time >= _dodgeFrom && Time.time < _dodgeUntil))
             return false;
 
         Current = Mathf.Max(0, Current - damage);
